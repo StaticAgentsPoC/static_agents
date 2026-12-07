@@ -1,0 +1,13 @@
+# Core data transformation & in-process OLAP engine (Python 3.12)
+dbt-core~=1.10.0
+dbt-duckdb~=1.10.0
+duckdb>=1.1.0,<3.0.0
+
+# SQL static analysis & dbt Jinja template compilation
+sqlfluff==4.5.0
+sqlfluff-templater-dbt==4.5.0
+
+# Custom static checks & testing harness
+PyYAML~=6.0.2
+pydantic~=2.11.0
+pytest~=8.4.0

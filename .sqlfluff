@@ -1,0 +1,31 @@
+[sqlfluff]
+dialect = duckdb
+templater = dbt
+max_line_length = 100
+# ST06 (structure.column_order) conflicts with semantic column ordering (PK -> FK -> attributes -> timestamps)
+exclude_rules = structure.column_order
+
+[sqlfluff:templater:dbt]
+project_dir = .
+profiles_dir = .
+profile = reference_analytics
+target = lint
+
+[sqlfluff:indentation]
+indent_unit = space
+tab_space_size = 4
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.identifiers]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:aliasing.table]
+aliasing = explicit
+
+[sqlfluff:rules:aliasing.column]
+aliasing = explicit

@@ -1,0 +1,46 @@
+version: 2
+
+models:
+  - name: v_dim_pii_addresses
+    description: Exposed restricted PII view of historical SCD2 customer addresses.
+    columns:
+      - name: address_scd_id
+        description: Surrogate primary key of the historical address version.
+      - name: address_id
+        description: Natural identifier of the address record.
+      - name: customer_id
+        description: Foreign key to v_dim_pii_customers.
+      - name: street_address
+        description: Unmasked street and building number (restricted PII).
+      - name: postal_code
+        description: Unmasked postal or ZIP code (restricted PII).
+      - name: country_code
+        description: Two-letter lowercase ISO country code.
+      - name: updated_at
+        description: Source timestamp when this address version was updated.
+      - name: dbt_valid_from
+        description: Inclusive UTC start of this address version's validity window.
+      - name: dbt_valid_to
+        description: Exclusive UTC end of validity window (null if currently active).
+
+  - name: v_dim_pii_customers
+    description: Exposed restricted PII view of customer names, contacts, and tax/national IDs.
+    columns:
+      - name: customer_id
+        description: Primary key of the customer.
+      - name: first_name
+        description: Unmasked customer given name (restricted PII).
+      - name: last_name
+        description: Unmasked customer family name (restricted PII).
+      - name: email
+        description: Unmasked unique customer email address (restricted PII).
+      - name: phone
+        description: Unmasked E.164 phone number (restricted PII).
+      - name: pesel
+        description: Unmasked 11-digit B2C national identifier (restricted PII, null for B2B).
+      - name: b2b_nip
+        description: Unmasked 10-digit B2B tax identifier (restricted PII, null for B2C).
+      - name: created_at
+        description: UTC timestamp of customer registration.
+      - name: updated_at
+        description: UTC timestamp of the latest customer record update.

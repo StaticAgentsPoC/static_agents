@@ -1,0 +1,15 @@
+reference_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: 'target/warehouse.duckdb'
+      threads: 4
+    lint:
+      type: duckdb
+      path: ':memory:'
+      threads: 1
+    ci:
+      type: duckdb
+      path: 'target/warehouse_ci.duckdb'
+      threads: 4

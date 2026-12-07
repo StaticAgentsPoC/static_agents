@@ -1,0 +1,92 @@
+version: 2
+
+snapshots:
+  - name: snp_01_shop__addresses
+    description: SCD Type 2 history of customer addresses tracked by updated_at (contains PII).
+    columns:
+      - name: dbt_scd_id
+        description: Surrogate primary key of the historical address version.
+        data_tests: [unique, not_null]
+      - name: address_id
+        description: Natural identifier of the address in the shop source.
+        data_tests: [not_null]
+      - name: customer_id
+        description: Foreign key to the owning customer.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_05_shop__customers')
+                field: customer_id
+      - name: street_address
+        description: Historical street and building number (PII).
+        data_tests: [not_null]
+      - name: postal_code
+        description: Historical postal or ZIP code (PII).
+        data_tests: [not_null]
+      - name: country_code
+        description: Two-letter ISO country code for this address version.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['pl', 'de', 'cz', 'sk']
+      - name: updated_at
+        description: Source update timestamp that triggered this version.
+        data_tests: [not_null]
+      - name: dbt_valid_from
+        description: Inclusive UTC start of this address version's validity window.
+        data_tests: [not_null]
+      - name: dbt_valid_to
+        description: Exclusive UTC end of validity window (null for current active version).
+
+  - name: snp_02_shop__products
+    description: SCD Type 2 history of product prices, costs, categories, and active flags.
+    columns:
+      - name: dbt_scd_id
+        description: Surrogate primary key of the historical product version.
+        data_tests: [unique, not_null]
+      - name: product_id
+        description: Natural identifier of the product in the shop source.
+        data_tests: [not_null]
+      - name: category_id
+        description: Foreign key to the product category for this version.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_04_shop__categories')
+                field: category_id
+      - name: sku
+        description: Product stock-keeping unit code.
+        data_tests: [not_null]
+      - name: product_name
+        description: Product name for this version.
+        data_tests: [not_null]
+      - name: unit_cost
+        description: Historical wholesale unit cost valid during this window.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: list_price
+        description: Historical net list price valid during this window.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: is_active
+        description: Historical availability flag during this window.
+        data_tests: [not_null]
+      - name: updated_at
+        description: Source update timestamp that triggered this version.
+        data_tests: [not_null]
+      - name: dbt_valid_from
+        description: Inclusive UTC start of this product version's validity window.
+        data_tests: [not_null]
+      - name: dbt_valid_to
+        description: Exclusive UTC end of validity window (null for current active version).

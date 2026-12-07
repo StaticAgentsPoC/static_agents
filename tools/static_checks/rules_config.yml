@@ -1,0 +1,75 @@
+# Declarative static verification policy for Section 3.2.1 & 3.3.2
+identifier_regex: "^[a-z][a-z0-9_]*$"
+
+pii:
+  classified_columns:
+    - first_name
+    - last_name
+    - email
+    - phone
+    - pesel
+    - b2b_nip
+    - street_address
+    - postal_code
+  allowed_path_prefixes:
+    - seeds/
+    - models/staging/
+    - snapshots/
+    - models/core/pii/
+    - models/marts/pii/
+
+completeness:
+  require_descriptions: true
+  nullable_columns:
+    - pesel
+    - b2b_nip
+    - shipped_at
+    - delivered_at
+    - first_shipped_at
+    - last_delivered_at
+    - first_succeeded_at
+    - first_order_at
+    - last_order_at
+    - dbt_valid_to
+
+referential_integrity:
+  fk_suffix: "_id"
+  natural_id_exceptions:
+    - snp_01_shop__addresses.address_id
+    - snp_02_shop__products.product_id
+    - dim_pii_addresses.address_id
+
+enum_domains:
+  order_status: ["completed", "shipped", "paid", "placed", "cancelled", "returned"]
+  country_code: ["pl", "de", "cz", "sk"]
+  current_country_code: ["pl", "de", "cz", "sk"]
+  carrier_code: ["inpost", "dpd", "dhl", "orlen_paczka"]
+  payment_method: ["blik", "card", "transfer", "apple_pay"]
+  primary_payment_method: ["blik", "card", "transfer", "apple_pay"]
+  payment_status: ["succeeded", "failed", "pending"]
+  refund_reason: ["withdrawal", "damaged", "wrong_size", "defective"]
+  refund_status: ["succeeded", "pending", "rejected"]
+  settlement_status: ["settled", "underpaid", "unpaid", "cancelled"]
+  vat_rate: [0.23, 0.08, 0.05, 0.0]
+
+numeric_ranges:
+  min_one_columns:
+    - quantity
+  non_negative_suffixes:
+    - _amount
+    - _price
+    - _cost
+    - _fee
+    - _count
+  non_negative_prefixes:
+    - units_
+
+unique_business_columns:
+  - stg_04_shop__categories.category_name
+  - stg_05_shop__customers.email
+  - dim_pii_customers.email
+  - stg_08_shop__products.sku
+  - dim_products.sku
+
+required_singular_tests:
+  - assert_fct_orders_chronology

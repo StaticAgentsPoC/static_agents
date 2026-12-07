@@ -1,0 +1,33 @@
+version: 2
+
+seeds:
+  - name: raw_pay__refunds
+    description: Raw payment gateway item-level refund records (amounts in integer cents).
+  - name: raw_pay__transactions
+    description: Raw payment gateway authorization and capture attempts (amounts in integer cents).
+  - name: raw_shop__addresses
+    description: Raw customer shipping and billing addresses from the shop backend.
+    config:
+      column_types:
+        postal_code: varchar
+  - name: raw_shop__categories
+    description: Raw product categories with assigned statutory VAT rates.
+  - name: raw_shop__customers
+    description: Raw customer accounts including B2C PESEL and B2B NIP identifiers.
+    config:
+      column_types:
+        phone: varchar
+        pesel: varchar
+        b2b_nip: varchar
+  - name: raw_shop__order_items
+    description: Raw line items per order with historical unit price and line discount.
+  - name: raw_shop__orders
+    description: Raw order headers with lifecycle status and timestamps.
+  - name: raw_shop__products
+    description: Raw product catalog with unit cost, list price, and active flag.
+  - name: raw_shop__shipments
+    description: Raw fulfillment shipments per order with carrier, cost, and delivery timestamps.
+    config:
+      column_types:
+        shipped_at: varchar
+        delivered_at: varchar
