@@ -5,3 +5,4 @@
 # Static-verification configuration and the CI definition are protected the same way.
 /.github/workflows/             @Herdonn
 /tools/static_checks/           @Herdonn
+
