@@ -3,9 +3,14 @@ name: CI Static Analysis
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   requirements-scope:
@@ -66,3 +71,7 @@ jobs:
         run: |
           docker build -t pmag-static-checks:latest tools/static_checks
           docker run --rm -v "${GITHUB_WORKSPACE}:/workspace:ro" pmag-static-checks:latest /workspace
+
+      - name: Run unit tests for custom static validator
+        run: |
+          pytest tools/static_checks/test_run_checks.py
