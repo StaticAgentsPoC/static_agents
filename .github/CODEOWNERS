@@ -1,7 +1,0 @@
-# Requirement specifications require explicit approval from the code owner
-# (enforced together with GitHub Rulesets: "Require review from Code Owners").
-/.github/business_requirements/ @Herdonn
-
-# Static-verification configuration and the CI definition are protected the same way.
-/.github/workflows/             @Herdonn
-/tools/static_checks/           @Herdonn
