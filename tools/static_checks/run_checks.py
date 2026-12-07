@@ -83,16 +83,33 @@ def collect_tests_by_node_and_col(
 
 
 def extract_sql_select_columns(raw_sql: str) -> list[str]:
-    """Extract final projection column names from model/snapshot SQL."""
+    """Extract final top-level projection column names from model/snapshot SQL."""
     cleaned = re.sub(r"\{%.*?%\}", " ", raw_sql, flags=re.DOTALL)
     cleaned = re.sub(r"\{\{.*?\}\}", " __jinja_expr__ ", cleaned, flags=re.DOTALL)
     cleaned = re.sub(r"--[^\n]*", " ", cleaned)
-    matches = list(re.finditer(r"\bselect\b", cleaned, flags=re.IGNORECASE))
-    if not matches:
+
+    depth_at: list[int] = []
+    depth = 0
+    for ch in cleaned:
+        depth_at.append(depth)
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+
+    top_selects = [
+        m for m in re.finditer(r"\bselect\b", cleaned, flags=re.IGNORECASE) if depth_at[m.start()] == 0
+    ]
+    if not top_selects:
         return []
-    tail = cleaned[matches[-1].end() :]
-    from_match = re.search(r"\bfrom\b", tail, flags=re.IGNORECASE)
-    select_body = tail[: from_match.start()] if from_match else tail
+
+    sel_end = top_selects[-1].end()
+    from_end = len(cleaned)
+    for fm in re.finditer(r"\bfrom\b", cleaned[sel_end:], flags=re.IGNORECASE):
+        if depth_at[sel_end + fm.start()] == 0:
+            from_end = sel_end + fm.start()
+            break
+    select_body = cleaned[sel_end:from_end]
 
     cols: list[str] = []
     depth = 0
