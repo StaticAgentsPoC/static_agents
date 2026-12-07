@@ -1,0 +1,342 @@
+version: 2
+
+models:
+  - name: stg_01_pay__refunds
+    description: Standardized 1:1 view of gateway refunds with cents converted to decimal currency.
+    columns:
+      - name: refund_id
+        description: Primary key of the refund record.
+        data_tests: [unique, not_null]
+      - name: transaction_id
+        description: Foreign key to the refunded payment transaction.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_02_pay__transactions')
+                field: transaction_id
+      - name: order_item_id
+        description: Foreign key to the refunded order line item.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_06_shop__order_items')
+                field: order_item_id
+      - name: refund_reason
+        description: Normalized reason code for the item return.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['withdrawal', 'damaged', 'wrong_size', 'defective']
+      - name: refund_status
+        description: Gateway processing status of the refund.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['succeeded', 'pending', 'rejected']
+      - name: refund_amount
+        description: Gross refunded amount in decimal store currency.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: refunded_at
+        description: UTC timestamp when the refund was initiated.
+        data_tests: [not_null]
+      - name: updated_at
+        description: UTC timestamp of the last refund status update.
+        data_tests: [not_null]
+
+  - name: stg_02_pay__transactions
+    description: Standardized 1:1 view of payment gateway attempts with decimal amounts and fees.
+    columns:
+      - name: transaction_id
+        description: Primary key of the payment transaction attempt.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: Foreign key to the associated shop order.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_07_shop__orders')
+                field: order_id
+      - name: payment_method
+        description: Payment instrument used for the attempt.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['blik', 'card', 'transfer', 'apple_pay']
+      - name: payment_status
+        description: Outcome status of the transaction attempt.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['succeeded', 'failed', 'pending']
+      - name: transaction_amount
+        description: Gross transaction amount in decimal store currency.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: fee_amount
+        description: Payment processor fee in decimal store currency.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: attempted_at
+        description: UTC timestamp when the payment attempt occurred.
+        data_tests: [not_null]
+
+  - name: stg_03_shop__addresses
+    description: Standardized 1:1 view of customer addresses (contains location PII).
+    columns:
+      - name: address_id
+        description: Primary key of the address record.
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: Foreign key to the owning customer.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_05_shop__customers')
+                field: customer_id
+      - name: street_address
+        description: Street name and building number (PII).
+        data_tests: [not_null]
+      - name: postal_code
+        description: Postal or ZIP code (PII).
+        data_tests: [not_null]
+      - name: country_code
+        description: Two-letter lowercase ISO country code.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['pl', 'de', 'cz', 'sk']
+      - name: updated_at
+        description: UTC timestamp when the address was last modified.
+        data_tests: [not_null]
+
+  - name: stg_04_shop__categories
+    description: Standardized 1:1 lookup of product categories and VAT rates.
+    columns:
+      - name: category_id
+        description: Primary key of the product category.
+        data_tests: [unique, not_null]
+      - name: category_name
+        description: Unique lowercase category identifier.
+        data_tests: [unique, not_null]
+      - name: vat_rate
+        description: Fractional VAT rate assigned to the category (e.g. 0.23).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0.23, 0.08, 0.05, 0.00]
+                quote: false
+
+  - name: stg_05_shop__customers
+    description: Standardized 1:1 view of customer accounts (contains identity PII).
+    columns:
+      - name: customer_id
+        description: Primary key of the customer.
+        data_tests: [unique, not_null]
+      - name: first_name
+        description: Customer given name in lowercase (PII).
+        data_tests: [not_null]
+      - name: last_name
+        description: Customer family name in lowercase (PII).
+        data_tests: [not_null]
+      - name: email
+        description: Unique customer email address (PII).
+        data_tests: [unique, not_null]
+      - name: phone
+        description: E.164 customer phone number (PII).
+        data_tests: [not_null]
+      - name: pesel
+        description: 11-digit national ID for B2C customers (PII, null for B2B).
+      - name: b2b_nip
+        description: 10-digit tax ID for B2B customers (PII, null for B2C).
+      - name: created_at
+        description: UTC timestamp of account registration.
+        data_tests: [not_null]
+      - name: updated_at
+        description: UTC timestamp of the latest profile update.
+        data_tests: [not_null]
+
+  - name: stg_06_shop__order_items
+    description: Standardized 1:1 view of order line items with net unit prices and discounts.
+    columns:
+      - name: order_item_id
+        description: Primary key of the order line item.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: Foreign key to the parent order header.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_07_shop__orders')
+                field: order_id
+      - name: product_id
+        description: Foreign key to the purchased product.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_08_shop__products')
+                field: product_id
+      - name: quantity
+        description: Positive integer units ordered on this line.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                inclusive: true
+      - name: unit_price
+        description: Historical net unit price at purchase time.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: discount_amount
+        description: Total net discount deducted from this line item.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+
+  - name: stg_07_shop__orders
+    description: Standardized 1:1 view of order headers and status timestamps.
+    columns:
+      - name: order_id
+        description: Primary key of the order.
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: Foreign key to the purchasing customer.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_05_shop__customers')
+                field: customer_id
+      - name: shipping_address_id
+        description: Foreign key to the selected delivery address.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_03_shop__addresses')
+                field: address_id
+      - name: order_status
+        description: Current lifecycle state of the order.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['completed', 'shipped', 'paid', 'placed', 'cancelled', 'returned']
+      - name: ordered_at
+        description: UTC timestamp when the order was placed.
+        data_tests: [not_null]
+      - name: updated_at
+        description: UTC timestamp of the latest order lifecycle transition.
+        data_tests: [not_null]
+
+  - name: stg_08_shop__products
+    description: Standardized 1:1 view of catalog products, costs, and list prices.
+    columns:
+      - name: product_id
+        description: Primary key of the product.
+        data_tests: [unique, not_null]
+      - name: category_id
+        description: Foreign key to the product category.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_04_shop__categories')
+                field: category_id
+      - name: sku
+        description: Unique stock-keeping unit code.
+        data_tests: [unique, not_null]
+      - name: product_name
+        description: Normalized product name.
+        data_tests: [not_null]
+      - name: unit_cost
+        description: Wholesale acquisition cost per unit.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: list_price
+        description: Standard net catalog selling price per unit.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: is_active
+        description: True if the product is currently available for sale.
+        data_tests: [not_null]
+      - name: updated_at
+        description: UTC timestamp of the latest catalog attribute change.
+        data_tests: [not_null]
+
+  - name: stg_09_shop__shipments
+    description: Standardized 1:1 view of order shipments and carrier timestamps.
+    columns:
+      - name: shipment_id
+        description: Primary key of the shipment parcel.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: Foreign key to the fulfilled order.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_07_shop__orders')
+                field: order_id
+      - name: carrier_code
+        description: Courier or parcel-locker operator code.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['inpost', 'dpd', 'dhl', 'orlen_paczka']
+      - name: shipping_cost
+        description: Gross shipping fee charged on this parcel.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: shipped_at
+        description: UTC timestamp when handed to carrier (null if not yet dispatched).
+      - name: delivered_at
+        description: UTC timestamp of customer delivery (null if not yet delivered).
+      - name: updated_at
+        description: UTC timestamp of the latest shipment status update.
+        data_tests: [not_null]

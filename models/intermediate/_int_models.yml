@@ -1,0 +1,281 @@
+version: 2
+
+models:
+  - name: int_01_pay__orders_paid
+    description: Order-grain rollup of payment gateway attempts, captured gross amounts, and fees.
+    columns:
+      - name: order_id
+        description: Primary and foreign key identifying the order.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_07_shop__orders')
+                field: order_id
+      - name: primary_payment_method
+        description: Payment method of the first succeeded attempt (or earliest attempt if unpaid).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['blik', 'card', 'transfer', 'apple_pay']
+      - name: attempts_count
+        description: Total number of gateway payment attempts for the order.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: failed_attempts_count
+        description: Number of failed payment attempts for the order.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: captured_gross_amount
+        description: Sum of succeeded transaction amounts captured for the order.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: gateway_fee_amount
+        description: Sum of processor fees incurred on succeeded transactions.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: first_succeeded_at
+        description: UTC timestamp of the first succeeded capture (null if never paid).
+      - name: last_attempted_at
+        description: UTC timestamp of the most recent payment attempt.
+        data_tests: [not_null]
+
+  - name: int_02_shop__customer_profiles
+    description: PII-stripped customer analytical profile with active country and B2B indicator.
+    columns:
+      - name: customer_id
+        description: Primary and foreign key identifying the customer.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_05_shop__customers')
+                field: customer_id
+      - name: current_country_code
+        description: Country code from the customer's latest active SCD2 address.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['pl', 'de', 'cz', 'sk']
+      - name: is_b2b
+        description: True when the customer registered with a B2B tax identifier.
+        data_tests: [not_null]
+      - name: created_at
+        description: UTC timestamp when the customer account was created.
+        data_tests: [not_null]
+      - name: updated_at
+        description: Latest update timestamp across customer account and active addresses.
+        data_tests: [not_null]
+
+  - name: int_03_shop__order_items_priced
+    description: Order line items matched to point-in-time product SCD2 versions with net, VAT, and cost math.
+    columns:
+      - name: order_item_id
+        description: Primary and foreign key of the order line item.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_06_shop__order_items')
+                field: order_item_id
+      - name: order_id
+        description: Foreign key to the parent order.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_07_shop__orders')
+                field: order_id
+      - name: product_scd_id
+        description: Foreign key to the historical product snapshot version active at order time.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('snp_02_shop__products')
+                field: dbt_scd_id
+      - name: quantity
+        description: Units ordered on this line item.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                inclusive: true
+      - name: net_amount
+        description: Line net revenue after subtracting discount_amount.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: discount_amount
+        description: Net discount deducted on this line item.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: vat_amount
+        description: Calculated VAT amount based on category VAT rate.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: cost_amount
+        description: Total wholesale cost of goods (quantity * historical unit_cost).
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: updated_at
+        description: Parent order update timestamp for incremental downstream propagation.
+        data_tests: [not_null]
+
+  - name: int_04_shop__orders_shipped
+    description: Order-grain rollup of parcels, total shipping charges, and delivery milestones.
+    columns:
+      - name: order_id
+        description: Primary and foreign key identifying the order.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_07_shop__orders')
+                field: order_id
+      - name: shipments_count
+        description: Number of shipment parcels linked to the order.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: shipping_cost
+        description: Total shipping fee across all parcels of the order.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: first_shipped_at
+        description: Earliest parcel dispatch timestamp (null if unshipped).
+      - name: last_delivered_at
+        description: Latest parcel delivery timestamp (null if undelivered).
+      - name: last_updated_at
+        description: Latest shipment update timestamp across all parcels of the order.
+        data_tests: [not_null]
+
+  - name: int_10_pay__order_items_refunded
+    description: Item-grain rollup of succeeded payment refunds split into reversed net and VAT amounts.
+    columns:
+      - name: order_item_id
+        description: Primary and foreign key of the refunded order line item.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_03_shop__order_items_priced')
+                field: order_item_id
+      - name: refund_count
+        description: Count of succeeded refund transactions for this line item.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: reversed_net_amount
+        description: Net revenue reversed due to approved refunds on this item.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: reversed_vat_amount
+        description: VAT amount reversed due to approved refunds on this item.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: last_refunded_at
+        description: UTC timestamp of the latest succeeded refund for this item.
+        data_tests: [not_null]
+
+  - name: int_11_shop__orders_totals
+    description: Order-grain aggregation of line-item quantities, net revenue, discounts, and VAT.
+    columns:
+      - name: order_id
+        description: Primary and foreign key identifying the order.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_07_shop__orders')
+                field: order_id
+      - name: items_count
+        description: Total unit quantity across all line items of the order.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: items_net_amount
+        description: Sum of line-item net amounts after discounts for the order.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: items_discount_amount
+        description: Sum of line-item net discounts granted on the order.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: items_vat_amount
+        description: Sum of calculated VAT amounts across all line items of the order.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true

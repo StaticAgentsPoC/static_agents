@@ -1,0 +1,45 @@
+name: 'reference_analytics'
+version: '1.0.0'
+config-version: 2
+
+profile: 'reference_analytics'
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+seeds:
+  reference_analytics:
+    +schema: raw
+
+snapshots:
+  reference_analytics:
+    +target_schema: snapshots
+
+models:
+  reference_analytics:
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    core:
+      +schema: core
+      +materialized: incremental
+      +incremental_strategy: delete+insert
+    marts:
+      +materialized: view
+      pii:
+        +schema: pii
+      sales:
+        +schema: sales
+      finance:
+        +schema: finance

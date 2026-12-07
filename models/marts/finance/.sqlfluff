@@ -1,0 +1,5 @@
+[sqlfluff:rules:convention.casting_style]
+preferred_type_casting_style = cast
+
+[sqlfluff:rules:convention.blocked_words]
+blocked_words = float,double,real

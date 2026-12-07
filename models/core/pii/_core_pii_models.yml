@@ -1,0 +1,76 @@
+version: 2
+
+models:
+  - name: dim_pii_addresses
+    description: Internal incremental PII storage table of historical SCD2 customer addresses.
+    columns:
+      - name: address_scd_id
+        description: Surrogate primary key matching snp_01_shop__addresses.dbt_scd_id.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('snp_01_shop__addresses')
+                field: dbt_scd_id
+      - name: address_id
+        description: Natural identifier of the address record.
+        data_tests: [not_null]
+      - name: customer_id
+        description: Foreign key to dim_pii_customers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_pii_customers')
+                field: customer_id
+      - name: street_address
+        description: Unmasked street and building number (restricted PII).
+        data_tests: [not_null]
+      - name: postal_code
+        description: Unmasked postal or ZIP code (restricted PII).
+        data_tests: [not_null]
+      - name: country_code
+        description: Two-letter lowercase ISO country code.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['pl', 'de', 'cz', 'sk']
+      - name: updated_at
+        description: Source timestamp when this address version was updated.
+        data_tests: [not_null]
+      - name: dbt_valid_from
+        description: Inclusive UTC start of this address version's validity window.
+        data_tests: [not_null]
+      - name: dbt_valid_to
+        description: Exclusive UTC end of validity window (null if currently active).
+
+  - name: dim_pii_customers
+    description: Internal incremental PII storage table of customer names, contacts, and tax/national IDs.
+    columns:
+      - name: customer_id
+        description: Primary key of the customer.
+        data_tests: [unique, not_null]
+      - name: first_name
+        description: Unmasked customer given name (restricted PII).
+        data_tests: [not_null]
+      - name: last_name
+        description: Unmasked customer family name (restricted PII).
+        data_tests: [not_null]
+      - name: email
+        description: Unmasked unique customer email address (restricted PII).
+        data_tests: [unique, not_null]
+      - name: phone
+        description: Unmasked E.164 phone number (restricted PII).
+        data_tests: [not_null]
+      - name: pesel
+        description: Unmasked 11-digit B2C national identifier (restricted PII, null for B2B).
+      - name: b2b_nip
+        description: Unmasked 10-digit B2B tax identifier (restricted PII, null for B2C).
+      - name: created_at
+        description: UTC timestamp of customer registration.
+        data_tests: [not_null]
+      - name: updated_at
+        description: UTC timestamp of the latest customer record update.
+        data_tests: [not_null]

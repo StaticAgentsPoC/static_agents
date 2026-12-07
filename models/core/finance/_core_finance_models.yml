@@ -1,0 +1,183 @@
+version: 2
+
+models:
+  - name: fct_payment_settlements
+    description: Internal incremental settlement table reconciling expected shop gross vs captured gateway amounts.
+    columns:
+      - name: settlement_id
+        description: Surrogate primary key derived from order_id.
+        data_tests: [unique, not_null]
+      - name: order_id
+        description: Unique foreign key to the settled order.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_07_shop__orders')
+                field: order_id
+      - name: settlement_status
+        description: Reconciliation state of the order payment.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['settled', 'underpaid', 'unpaid', 'cancelled']
+      - name: expected_gross_amount
+        description: Expected gross order value (items net + items VAT + shipping cost).
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: captured_gross_amount
+        description: Gross amount captured across succeeded gateway transactions.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: gateway_fee_amount
+        description: Payment processor fees deducted on succeeded captures.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: settlement_date
+        description: Accounting settlement date (first capture date, or order date if unpaid).
+        data_tests: [not_null]
+      - name: updated_at
+        description: High-water-mark timestamp across order, shipment, and payment updates.
+        data_tests: [not_null]
+
+  - name: fct_refunds
+    description: Internal incremental credit-note table of succeeded item refunds with net and VAT reversals.
+    columns:
+      - name: refund_id
+        description: Primary key of the succeeded refund record.
+        data_tests: [unique, not_null]
+      - name: transaction_id
+        description: Foreign key to the original payment transaction.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_02_pay__transactions')
+                field: transaction_id
+      - name: order_item_id
+        description: Foreign key to the refunded priced order item.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_03_shop__order_items_priced')
+                field: order_item_id
+      - name: refund_reason
+        description: Categorized customer return reason.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['withdrawal', 'damaged', 'wrong_size', 'defective']
+      - name: reversed_net_amount
+        description: Net product revenue reversed by this refund.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: reversed_vat_amount
+        description: Output VAT liability reversed by this refund.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: refund_date
+        description: Calendar date when the refund was issued.
+        data_tests: [not_null]
+      - name: updated_at
+        description: High-water-mark timestamp for incremental refund updates.
+        data_tests: [not_null]
+
+  - name: fct_daily_revenue
+    description: Internal incremental daily accounting ledger aggregated by calendar date and payment method.
+    columns:
+      - name: daily_revenue_id
+        description: Surrogate primary key over revenue_date and payment_method.
+        data_tests: [unique, not_null]
+      - name: payment_method
+        description: Payment instrument for the daily bucket.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['blik', 'card', 'transfer', 'apple_pay']
+      - name: settled_orders_count
+        description: Count of fully settled orders recognized on revenue_date.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: recognized_net_amount
+        description: Sum of recognized item net revenue on revenue_date.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: recognized_vat_amount
+        description: Sum of recognized item VAT on revenue_date.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: shipping_cost_amount
+        description: Sum of shipping charges on settled orders on revenue_date.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: gateway_fees_amount
+        description: Sum of payment processor fees incurred on revenue_date.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: reversed_net_amount
+        description: Sum of refunded net revenue booked on revenue_date.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: reversed_vat_amount
+        description: Sum of refunded VAT booked on revenue_date.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: revenue_date
+        description: Accounting calendar date of the ledger entry.
+        data_tests: [not_null]
+      - name: updated_at
+        description: Latest upstream settlement or refund update timestamp in this bucket.
+        data_tests: [not_null]
