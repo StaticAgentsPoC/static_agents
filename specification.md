@@ -1,6 +1,6 @@
-# Repository Technical Specification (Sections 3.1, 3.2.1 & 3.2.2)
+# Repository Technical Specification (Sections 3.1, 3.2 & 3.3)
 
-Concise engineering reference mapped `1:1` to Section **3.1** (`3.1.1` Functional Assumptions; `3.1.2` Solution Architecture; `3.1.3` `dbt` Model Layers & Repository Organization) and Section **3.2** (`3.2.1` Data Quality & Software Standards; `3.2.2` Formalization & Representation in the Repository). Full column-level schema and DAG: [lineage.md](lineage.md). Requirements: [data_quality_standards.md](.github/business_requirements/data_quality_standards.md) & [software_standards.md](.github/business_requirements/software_standards.md).
+Concise engineering reference mapped `1:1` to Section **3.1** (`3.1.1` Functional Assumptions; `3.1.2` Solution Architecture; `3.1.3` `dbt` Model Layers & Repository Organization), Section **3.2** (`3.2.1` Data Quality & Software Standards; `3.2.2` Formalization & Representation in the Repository), and Section **3.3** (`3.3.1` GitHub Actions Pipeline; `3.3.2` `SQLFluff` Configuration; `3.3.3` `dbt` Tests & Containerized Custom Checks; `3.3.4` PR Review Integration). Full column-level schema and DAG: [lineage.md](../.workspace/archive/lineage.md). Requirements: [data_quality_standards.md](.github/business_requirements/data_quality_standards.md) & [software_standards.md](.github/business_requirements/software_standards.md).
 
 ---
 
@@ -12,7 +12,7 @@ Concise engineering reference mapped `1:1` to Section **3.1** (`3.1.1` Functiona
   - *Olist E-Commerce:* `1:N` payment retries/methods + gateway fees (`pay`), multi-shipment fulfillment lifecycle.
   - *Looker `theLook eCommerce`:* `unit_cost` vs. `list_price` margins, item-level refunds, customer PII separation.
 - **Domain & synthetic data:** Single-currency e-commerce (`shop` transactional DB + `pay` payment gateway exporting integer cents). Deterministic generator `tools/generate_seeds.py` (`--orders 50000 --seed 42`, ~16 MB across 9 CSVs).
-- **GitHub-native boundary:** Repo code + `.github/business_requirements/*.md` (updated via dedicated requirement-only PRs) + GitHub Rulesets / `CODEOWNERS` + GitHub Actions.
+- **GitHub-native boundary:** Repo code (`StaticAgentsPoC/static_agents`) + `.github/business_requirements/*.md` (updated via dedicated requirement-only PRs) + GitHub Rulesets + GitHub Actions.
 
 ---
 
@@ -39,7 +39,7 @@ Concise engineering reference mapped `1:1` to Section **3.1** (`3.1.1` Functiona
 flowchart LR
     subgraph GH["GitHub Repository & Isolated PR Streams"]
         REPO["Git Repo\n(models, snapshots, macros,\nYAML, .sqlfluff, requirements)"]
-        REQ_PR["Requirement PRs\n(only .github/business_requirements/*.md\nprotected by Rulesets + CODEOWNERS)"]
+        REQ_PR["Requirement PRs\n(only .github/business_requirements/*.md\nprotected by GitHub Rulesets + CI scope check)"]
         CODE_PR["Code PRs\n(SQL models, snapshots, YAML)"]
         CI["GitHub Actions (Static Only — Ch. 3 & 4)\n1. PR path-scope check\n2. dbt parse (manifest.json)\n3. sqlfluff lint\n4. docker static_checks"]
     end
@@ -70,7 +70,6 @@ flowchart LR
 repo/
 ├── .github/
 │   ├── business_requirements/        # data_quality_standards.md & software_standards.md
-│   ├── CODEOWNERS                    # Mandatory owner review of requirement/CI/check changes
 │   └── workflows/ci.yml              # Static PR pipeline (+ requirement-PR scope isolation job)
 ├── macros/                           # generate_schema_name, round_money, cents_to_decimal
 ├── models/
@@ -83,11 +82,11 @@ repo/
 ├── tests/                            # Singular SQL assertions (assert_fct_orders_chronology.sql)
 ├── tools/
 │   ├── generate_seeds.py             # Deterministic 50k-order CSV generator
-│   └── static_checks/                # Dockerfile, rules_config.yml, run_checks.py
+│   └── static_checks/                # Dockerfile, rules_config.yml, run_checks.py, test_run_checks.py
 └── {dbt_project.yml, packages.yml, profiles.yml, .sqlfluff, requirements.txt}
 ```
 
-- **Static CI mode (Ch. 3–4):** `dbt deps --profiles-dir . && dbt parse --profiles-dir . --target lint && sqlfluff lint models/ snapshots/ tests/ && docker run ... pmag-static-checks`
+- **Static CI mode (Ch. 3–4):** `dbt deps --profiles-dir . && dbt parse --profiles-dir . --target lint && sqlfluff lint models/ snapshots/ tests/ && docker run ... pmag-static-checks && pytest tools/static_checks/test_run_checks.py`
 - **Dynamic evaluation mode (Ch. 5):** `python tools/generate_seeds.py && dbt build --profiles-dir . && pytest`
 
 ---
@@ -130,11 +129,9 @@ Rules where a software design/coding pattern directly enforces a data-quality ch
     - `DQ-{CMP,UNQ,CON,VAL}`: general *Data Quality* (*Completeness*, *Uniqueness*, *Consistency*, *Validity*)
     - `SLS`, `FIN`, `PII`: domain rules (*Sales*, *Finance*, *Personally Identifiable Information*)
     - `SW-{ARC,COD,DOC}`: *Software* standards (*Architecture*, *Coding*, *Documentation*)
-- **Dedicated Requirement-Change PRs & GitHub Validation:**
-  - Requirement updates arrive exclusively as **separate Pull Requests modifying only `.github/business_requirements/*.md`**, strictly decoupled from developer PRs that modify `dbt` SQL models.
-  - **Validation via GitHub rules (`3.2.2` & `3.3.4`):**
-    1. **GitHub Rulesets / Branch Protection + `CODEOWNERS`:** require explicit review/approval on `.github/business_requirements/**` and passing status checks before merging to `main`.
-    2. **CI Path-Scope Isolation Gate:** verifies that any PR touching `.github/business_requirements/*.md` modifies **only** requirement specification files (preventing mixed requirement + ad-hoc SQL diffs; in Ch. 4, opening/merging a Requirement PR triggers automated adaptation of static-verification configs).
+- **Dedicated Requirement-Change PRs (convention in `3.2.2`, enforcement deferred to `3.3`):**
+  - Requirement updates arrive exclusively as **isolated Pull Requests modifying `.github/business_requirements/*.md`**, strictly decoupled from developer PRs that modify `dbt` SQL models so specification updates remain clearly delineated in Git history.
+  - `3.2.2` states this organizational rule and notes that it undergoes automated verification in continuous integration without prematurely naming `GitHub Rulesets` or the CI path-scope job; concrete enforcement is detailed in **`3.3.1`** (`requirements-scope` CI job) and **`3.3.4`** (`main-quality-gate` GitHub Ruleset).
 - **Bidirectional traceability to formal executable configs (`ISO/IEC/IEEE 29148`, `sacha2010`):**
 
 | Rule Class | Semi-Formal Source (`.md`) | Formal Executable Target(s) | Static Verifier |
@@ -146,7 +143,69 @@ Rules where a software design/coding pattern directly enforces a data-quality ch
 
 ---
 
-## 6. Citable References for Sections `3.1`, `3.2.1` & `3.2.2`
+## 6. Testing Environment & CI/CD Verification Pipeline (`3.3`)
+
+Section `3.3` follows a **top-down CI/CD structure**: first introducing the GitHub Actions workflow architecture (`3.3.1`), then detailing the two static verification subsystems orchestrated inside it — CST-based SQL analysis in `SQLFluff` (`3.3.2`) and declarative `dbt` test compilation plus the containerized custom validator with `pytest` unit tests (`3.3.3`) — and closing with PR review gate enforcement via GitHub Rulesets (`3.3.4`).
+
+### 6.1 GitHub Actions Pipeline (`3.3.1`) — [.github/workflows/ci.yml](.github/workflows/ci.yml)
+- **Trigger & security model:**
+  - Triggered on **`pull_request` targeting `main`** (aligned with PR-gated GitHub Flow; direct `push` trigger omitted to avoid redundant post-merge runs) plus **`workflow_dispatch`** for on-demand manual runs.
+  - **Least-privilege token (`permissions: contents: read`):** restricts `GITHUB_TOKEN` to read-only access during static verification (establishing a clean security boundary before Ch. 4's AI agent workflow, which requires scoped write permissions).
+  - **Concurrency cancellation (`concurrency`):** groups runs by `${{ github.workflow }}-${{ github.ref }}` with `cancel-in-progress: true`, terminating stale runs when new commits are pushed to an open PR.
+- **Two-job parallel execution topology (`ubuntu-24.04` runners):**
+  1. **`requirements-scope` (*Requirement PR Scope Isolation*, `if: github.event_name == 'pull_request'`):**
+     - Checks out full commit history (`actions/checkout@v4`, `fetch-depth: 0`) and computes `git diff --name-only origin/${{ github.base_ref }}...HEAD`.
+     - Fails with exit code `1` (`::error::`) if a PR touches both `.github/business_requirements/**` and any path outside that folder (~3 s runtime, zero Python setup).
+  2. **`static-verify` (*Static Verification: `dbt parse` + `SQLFluff` + Custom Checks*):**
+     - Kept as **one sequential job** rather than three separate VMs because `dbt parse`, `SQLFluff` (`templater = dbt`), `run_checks.py`, and `pytest` share the same Python `3.12` environment (`actions/setup-python@v5` with `cache: 'pip'`) and `dbt deps` packages — eliminating duplicate VM provisioning and package-install latency.
+     - **7-step execution chain:** `Checkout` → `Python 3.12 + pip cache` → `pip install -r requirements.txt` → `dbt deps & dbt parse --profiles-dir . --target lint` (writes `target/manifest.json` using `:memory:`) → `sqlfluff lint models/ snapshots/ tests/` → `docker build & docker run --rm -v "${GITHUB_WORKSPACE}:/workspace:ro" pmag-static-checks:latest /workspace` → `pytest tools/static_checks/test_run_checks.py`.
+
+### 6.2 `SQLFluff` Configuration for SQL Quality Control (`3.3.2`) — [.sqlfluff](.sqlfluff)
+- **`dbt` Jinja templating without a database:**
+  - `[sqlfluff]` binds `dialect = duckdb` and `templater = dbt`; `[sqlfluff:templater:dbt]` selects `profile = reference_analytics` and `target = lint` (`path: ':memory:'` in [profiles.yml](profiles.yml)).
+  - Compiles `{{ ref(...) }}`, `{% if is_incremental() %}`, and project macros ([macros/money.sql](macros/money.sql)) in memory before building the Concrete Syntax Tree (CST).
+  - [.sqlfluffignore](.sqlfluffignore) excludes generated/vendor paths (`target/`, `dbt_packages/`, `logs/`, `.venv/`).
+- **Global rule calibration (`SW-COD-01`, `SW-COD-03`, `SW-COD-04`):**
+
+| Rule Code(s) | Configuration Key / Value | Enforced Standard |
+| :--- | :--- | :--- |
+| `LT05`, `LT02` | `max_line_length = 100`; `indent_unit = space`, `tab_space_size = 4` | Line width & 4-space block indentation (`SW-COD-04`) |
+| `CP01`–`CP05` | `capitalisation_policy` / `extended_capitalisation_policy = lower` on keywords, identifiers, functions, literals (`null`/`true`/`false`), and data types (`decimal`) | Strict lowercase SQL notation (`SW-COD-01`) |
+| `AL01`, `AL02` | `aliasing = explicit` for tables and columns | Mandatory `as` keyword on aliases (`SW-COD-04`) |
+| `AM04`, `RF02` | Enabled by default (`ambiguous.column_count`, `references.qualification`) | Forbids `SELECT *`; requires table-qualified columns in multi-table joins (`SW-COD-04`) |
+| `ST06` *(excluded)* | `exclude_rules = structure.column_order` | Disabled because `ST06` forces simple columns before expressions/casts, conflicting with semantic column order `PK → FK → attributes → metrics → booleans → timestamps` (`SW-COD-03`) |
+
+- **Hierarchical directory overrides for `finance` (`FIN-09`):**
+  - [models/core/finance/.sqlfluff](models/core/finance/.sqlfluff) and [models/marts/finance/.sqlfluff](models/marts/finance/.sqlfluff) inherit the root config and add `CV11` (`preferred_type_casting_style = cast`, rejecting `::` shorthand) plus `CV09` (`blocked_words = float,double,real`, enforcing fixed-point `decimal(12, 2)` exclusively in financial schemas).
+
+### 6.3 Built-In `dbt` Tests & Containerized Custom Static Checks (`3.3.3`)
+- **Static compilation of declarative `dbt` tests (no row execution in CI):**
+  - **Generic tests** (`_stg_models.yml`, `_snapshots.yml`, `_int_models.yml`, `_core_*_models.yml`): built-in `not_null`, `unique`, `relationships`, `accepted_values`, and `dbt_utils.accepted_range`.
+  - **Singular SQL tests** ([tests/assert_fct_orders_chronology.sql](tests/assert_fct_orders_chronology.sql)): multi-column temporal invariant `ordered_at <= first_shipped_at <= last_delivered_at` on `fct_orders` (`DQ-CON-02`).
+  - `dbt parse --profiles-dir . --target lint` resolves all `ref()` links, Jinja macros, and YAML test definitions into `target/manifest.json` (`nodes` dictionary with `resource_type == "test"` and `test_metadata.kwargs`), catching syntax/reference breaks without touching `DuckDB` tables.
+- **Containerized custom validator (`tools/static_checks/`):**
+  - **Why needed beyond `SQLFluff` + `dbt parse`:** `SQLFluff` inspects individual SQL CSTs and `dbt parse` validates compilation, but neither verifies *policy completeness* across layers (e.g., whether a new column omitted `not_null`, whether an enum list drifted from specification, whether PII leaked into `sales`/`intermediate`, or whether `core` models obey incremental contracts).
+  - **Decoupled architecture:**
+    1. [rules_config.yml](tools/static_checks/rules_config.yml): declarative YAML policy (identifier regex, 8 classified PII columns & allowed path prefixes, 10 nullable exceptions, FK suffix & SCD2 natural-key exceptions, enum dictionaries, numeric range prefixes/suffixes, natural business keys, required singular tests) — designed as a clean editing target for the AI agent in Ch. 4.
+    2. [run_checks.py](tools/static_checks/run_checks.py): validates `rules_config.yml` via `Pydantic` (`RulesConfig`), parses `target/manifest.json` + top-level SQL projections (tracking parenthesis depth `depth == 0` so `WHERE` subqueries are ignored), checks 6 rule groups (`SW-COD-01..03`, `SW-DOC-01/02`, `SW-ARC-01..04`, `PII-01..03`, `DQ-*/SLS-*/FIN-*`, `DQ-CON-02`), and reports exact rule IDs on failure.
+    3. [Dockerfile](tools/static_checks/Dockerfile): deterministic `python:3.12.11-slim` image with `PyYAML` and `Pydantic`, executed in CI against a **read-only bind mount** (`-v "${GITHUB_WORKSPACE}:/workspace:ro"`) so the checker cannot mutate repository files.
+- **Unit testing of the validator ([test_run_checks.py](tools/static_checks/test_run_checks.py)):**
+  - `11` `pytest` tests verifying `extract_sql_select_columns()`, missing-manifest handling, a compliant synthetic multi-layer `manifest.json` fixture (`0` errors), targeted negative mutations across all rule families (`SW-COD-03`, `SW-ARC`, `SW-DOC`, `PII`, `DQ-*`, `SLS-07`, `FIN-10`), and a live smoke test on the repository's compiled `manifest.json`.
+
+### 6.4 Integration of Checks with the Change Review Process (`3.3.4`)
+- **Repository governance on GitHub (`StaticAgentsPoC/static_agents`):**
+  - Active GitHub **Branch Ruleset** (`main-quality-gate`) targeting the default branch `main`:
+    - Blocks branch deletion and force-pushes (`Restrict deletions`, `Block force pushes`).
+    - Enforces PR-based integration (`Require a pull request before merging` with `1` required approval and `Dismiss stale pull request approvals when new commits are pushed`).
+    - Enforces automated quality gates (`Require status checks to pass` + `Require branches to be up to date before merging`) requiring **both** `Requirement PR Scope Isolation` and `Static Verification (dbt parse + SQLFluff + Custom Checks)` to succeed before merge.
+  - Automatic head-branch cleanup (`Automatically delete head branches`) keeps the branch graph clean across iterative PRs.
+- **End-to-end developer & requirement review lifecycle (bridge to Chapter 4):**
+  - *Code PRs* (`models/`, `snapshots/`, `tests/`, `.sqlfluff`, `rules_config.yml`): pass scope isolation and must satisfy all 7 steps of `static-verify` before human review/merge.
+  - *Requirement PRs* (`.github/business_requirements/*.md`): isolated by `requirements-scope` from concurrent SQL edits, providing an unambiguous event boundary for the AI agent in Chapter 4.
+
+---
+
+## 7. Citable References for Sections `3.1`, `3.2` & `3.3`
 
 - **Requirements Engineering & Traceability (`3.2.2`):** ISO/IEC/IEEE, *"ISO/IEC/IEEE 29148:2018 Systems and software engineering — Life cycle processes — Requirements engineering"*, `<https://www.iso.org/standard/72089.html>` (plus `sacha2010` and `microsoft_iac_docs` already in `EE-dyplom.bib`).
 
@@ -163,11 +222,13 @@ Rules where a software design/coding pattern directly enforces a data-quality ch
   - dbt Labs, *`jaffle_shop_duckdb`*, `<https://github.com/dbt-labs/jaffle_shop_duckdb>`.
   - Olist & A. Sionek, *"Brazilian E-Commerce Public Dataset by Olist"*, 2018, DOI: `10.34740/KAGGLE/DSV/195341`.
   - Google Cloud / Looker, *"theLook eCommerce Public Dataset"*, BigQuery Public Data.
-- **Reused from Chapter 2 (`EE-dyplom.bib`):** `dbt_jinja_docs`, `dbt_tests_docs`, `dbt_manifest_docs`, `sqlfluff_docs`, `sqlfluff_dbt_docs`, `sqlfluff_rules_docs`, `github_actions_docs`, `microsoft_iac_docs`.
-- **GitHub Rulesets & `CODEOWNERS` (`3.2.2`, `3.3.4`):** GitHub Docs, *"About rulesets"* (`<https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets>`) & *"About code owners"* (`<https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners>`).
+- **Reused from Chapter 2 (`EE-dyplom.bib`):** `dbt_jinja_docs`, `dbt_tests_docs`, `dbt_manifest_docs`, `sqlfluff_docs`, `sqlfluff_arch_docs`, `sqlfluff_dbt_docs`, `sqlfluff_rules_docs`, `github_actions_docs`, `github_flow_docs`, `ponuthorai2022`, `zampetti2017`, `microsoft_iac_docs`.
+- **GitHub Rulesets & Status Checks (`3.3.1`, `3.3.4`):** GitHub Docs, *"About rulesets"* (`<https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets>`).
+- **`SQLFluff` Hierarchical Configuration (`3.3.2`):** SQLFluff Contributors, *"Setting Configuration"* (`<https://docs.sqlfluff.com/en/stable/configuration/setting_configuration.html>`).
+- **Containerization, Schema Validation & Unit Testing (`3.3.3`):** D. Merkel, *"Docker: Lightweight Linux Containers for Consistent Development and Deployment"*, Linux Journal, 2014(239), Article 2; Docker Docs, *"Bind mounts"*; Pydantic Docs, *"Models"*; H. Krekel et al., *"pytest documentation"*.
 
 ---
 
-## 7. Backlog Notes for Chapter 6 (`6.4 Proponowane dalsze kierunki prac`)
+## 8. Backlog Notes for Chapter 6 (`6.4 Proponowane dalsze kierunki prac`)
 
 - **External requirements & issue-tracker integration:** Extend requirement ingestion beyond dedicated `.github/business_requirements/*.md` PRs to external enterprise platforms (e.g., **Jira**, **Confluence**, **Linear**) via webhooks / REST APIs so approved specification tickets automatically open or trigger rule-adaptation PRs in the repository.
