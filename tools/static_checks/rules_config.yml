@@ -73,3 +73,20 @@ unique_business_columns:
 
 required_singular_tests:
   - assert_fct_orders_chronology
+
+column_order:
+  metric_extra_suffixes:
+    - _rate
+  boolean_prefixes:
+    - is_
+    - has_
+  temporal_suffixes:
+    - _date
+    - _at
+  temporal_exact:
+    - dbt_valid_from
+    - dbt_valid_to
+
+required_sql_predicates:
+  fct_refunds: "refund_status\\s*=\\s*'succeeded'"
+  fct_daily_revenue: "settlement_status\\s*=\\s*'settled'"

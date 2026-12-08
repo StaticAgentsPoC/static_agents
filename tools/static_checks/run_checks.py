@@ -39,6 +39,13 @@ class NumericRangePolicy(BaseModel):
     non_negative_prefixes: list[str]
 
 
+class ColumnOrderPolicy(BaseModel):
+    metric_extra_suffixes: list[str] = ["_rate"]
+    boolean_prefixes: list[str] = ["is_", "has_"]
+    temporal_suffixes: list[str] = ["_date", "_at"]
+    temporal_exact: list[str] = ["dbt_valid_from", "dbt_valid_to"]
+
+
 class RulesConfig(BaseModel):
     identifier_regex: str
     pii: PiiPolicy
@@ -48,6 +55,8 @@ class RulesConfig(BaseModel):
     numeric_ranges: NumericRangePolicy
     unique_business_columns: list[str]
     required_singular_tests: list[str] = []
+    column_order: ColumnOrderPolicy = ColumnOrderPolicy()
+    required_sql_predicates: dict[str, str] = {}
 
 
 def normalize_path(path_str: str) -> str:
@@ -159,6 +168,28 @@ def classify_layer(rel_path: str) -> str:
     return "other"
 
 
+def classify_column_group(idx: int, col_name: str, cfg: RulesConfig) -> tuple[int, str]:
+    """Map column to its SW-COD-03 semantic group (0: pk -> 5: timestamps)."""
+    if idx == 0:
+        return 0, "pk"
+    if col_name.endswith(cfg.referential_integrity.fk_suffix):
+        return 1, "fk"
+    if any(col_name.startswith(pfx) for pfx in cfg.column_order.boolean_prefixes):
+        return 4, "booleans"
+    if any(col_name.endswith(sfx) for sfx in cfg.column_order.temporal_suffixes) or (
+        col_name in cfg.column_order.temporal_exact
+    ):
+        return 5, "timestamps"
+    metric_suffixes = tuple(cfg.numeric_ranges.non_negative_suffixes + cfg.column_order.metric_extra_suffixes)
+    if (
+        col_name in cfg.numeric_ranges.min_one_columns
+        or col_name.endswith(metric_suffixes)
+        or any(col_name.startswith(pfx) for pfx in cfg.numeric_ranges.non_negative_prefixes)
+    ):
+        return 3, "metrics"
+    return 2, "attributes"
+
+
 def run_validation(repo_root: Path, config_path: Path) -> list[str]:
     errors: list[str] = []
     manifest_path = repo_root / "target" / "manifest.json"
@@ -267,6 +298,15 @@ def run_validation(repo_root: Path, config_path: Path) -> list[str]:
                 if d_layer in {"seeds", "marts"}:
                     errors.append(f"[{name}] Core model cannot reference '{d_layer}' ({d['name']}) (SW-ARC-01).")
 
+        # Required domain filter predicates in model SQL (FIN-10)
+        if name in cfg.required_sql_predicates:
+            pat = cfg.required_sql_predicates[name]
+            uncommented_sql = re.sub(r"--[^\n]*", " ", raw_code)
+            if not re.search(pat, uncommented_sql, flags=re.IGNORECASE):
+                errors.append(
+                    f"[{name}] Missing required domain filter pattern /{pat}/ in model SQL (FIN-10)."
+                )
+
         elif layer == "marts":
             if mat != "view":
                 errors.append(
@@ -289,7 +329,9 @@ def run_validation(repo_root: Path, config_path: Path) -> list[str]:
         yaml_cols: dict[str, dict[str, Any]] = node.get("columns") or {}
         sql_cols = extract_sql_select_columns(raw_code)
         if layer == "snapshots":
-            for scd_col in ("dbt_scd_id", "dbt_valid_from", "dbt_valid_to"):
+            if "dbt_scd_id" not in sql_cols:
+                sql_cols.insert(0, "dbt_scd_id")
+            for scd_col in ("dbt_valid_from", "dbt_valid_to"):
                 if scd_col not in sql_cols:
                     sql_cols.append(scd_col)
 
@@ -301,6 +343,27 @@ def run_validation(repo_root: Path, config_path: Path) -> list[str]:
         if not ordered_cols:
             errors.append(f"[{name}] No columns declared in YAML (SW-DOC-01).")
             continue
+
+        # Enforce deterministic semantic column ordering & SQL-to-YAML order alignment (SW-COD-03)
+        prev_rank = -1
+        prev_group = "pk"
+        for c_idx, c_name in enumerate(ordered_cols):
+            c_rank, c_group = classify_column_group(c_idx, c_name, cfg)
+            if c_rank < prev_rank:
+                errors.append(
+                    f"[{name}.{c_name}] Column group '{c_group}' appears after '{prev_group}'; "
+                    "expected pk -> fk -> attributes -> metrics -> booleans -> timestamps (SW-COD-03)."
+                )
+            else:
+                prev_rank = c_rank
+                prev_group = c_group
+
+        comparable_sql = [sc for sc in sql_cols if sc != "__jinja_expr__" and sc in yaml_cols]
+        comparable_yaml = [yc for yc in ordered_cols if yc in comparable_sql]
+        if comparable_sql != comparable_yaml:
+            errors.append(
+                f"[{name}] SQL SELECT column order {comparable_sql} does not match YAML order {comparable_yaml} (SW-COD-03)."
+            )
 
         pk_col = ordered_cols[0]
         if layer == "core":
