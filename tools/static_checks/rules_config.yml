@@ -1,4 +1,5 @@
 # Declarative static verification policy for Section 3.2.1 & 3.3.2
+# static-agent-mvp-watermark: pr=6 stream=code_change head=e2c4f9eb main=38a4b72d
 identifier_regex: "^[a-z][a-z0-9_]*$"
 
 pii:
