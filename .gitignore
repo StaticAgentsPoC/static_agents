@@ -13,7 +13,8 @@ logs/
 *.duckdb
 *.duckdb.wal
 
-# OS / editor files
+# OS / editor & local workspace notes
 .DS_Store
 .idea/
 .vscode/
+specification.md

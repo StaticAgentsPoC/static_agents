@@ -1,0 +1,253 @@
+name: AI Static Verification Agent
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  agent-init:
+    name: Agent State & Scope Check
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      head_sha: ${{ steps.state.outputs.head_sha }}
+      main_sha: ${{ steps.state.outputs.main_sha }}
+      pr_stream: ${{ steps.state.outputs.pr_stream }}
+      already_applied_and_fresh: ${{ steps.state.outputs.already_applied_and_fresh }}
+      needs_generation: ${{ steps.state.outputs.needs_generation }}
+
+    steps:
+      - name: Checkout PR head commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Fetch latest target branch
+        run: git fetch origin "${{ github.base_ref }}"
+
+      - name: Evaluate PR state and freshness
+        id: state
+        run: |
+          python3 tools/ai_agent/verify_guard.py check-pr-state \
+            --base-ref "origin/${{ github.base_ref }}"
+
+      - name: Post or update sticky status note on PR
+        uses: actions/github-script@v7
+        env:
+          ALREADY_FRESH: ${{ steps.state.outputs.already_applied_and_fresh }}
+          PR_STREAM: ${{ steps.state.outputs.pr_stream }}
+          HEAD_SHA: ${{ steps.state.outputs.head_sha }}
+          MAIN_SHA: ${{ steps.state.outputs.main_sha }}
+        with:
+          script: |
+            const marker = '<!-- static-agent-sticky-comment -->';
+            const shortHead = process.env.HEAD_SHA.slice(0, 8);
+            const shortMain = process.env.MAIN_SHA.slice(0, 8);
+            const body = process.env.ALREADY_FRESH === 'true'
+              ? `${marker}\n### ✅ Static Verification Agent — Updates Applied & Synced\n- **Stream:** \`${process.env.PR_STREAM}\`\n- **Verified PR head / \`main\`:** \`${shortHead}\` / \`${shortMain}\`\n- **Next step:** Wait for the full \`CI Static Analysis\` test suite to finish before final PR review & merge.`
+              : `${marker}\n### ⏳ Static Verification Agent — Pending QA Sign-Off\n- **Detected stream:** \`${process.env.PR_STREAM}\`\n- **Current PR head / \`main\`:** \`${shortHead}\` / \`${shortMain}\`\n- **Next step:** Complete Technical / Business QA review first, then click **Review deployments → Approve** on **\`agent-generate\`** below to generate static test updates.`;
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+  generate-checks:
+    name: Generate Static Checks (Button 1)
+    needs: agent-init
+    if: needs.agent-init.outputs.needs_generation == 'true'
+    runs-on: ubuntu-24.04
+    environment: agent-generate
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      has_changes: ${{ steps.gen.outputs.has_changes }}
+
+    steps:
+      - name: Checkout PR head commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Verify PR head and main have not moved while awaiting approval
+        run: |
+          git fetch origin "${{ github.base_ref }}" "${{ github.event.pull_request.head.ref }}"
+          live_main="$(git rev-parse "origin/${{ github.base_ref }}")"
+          live_head="$(git rev-parse "origin/${{ github.event.pull_request.head.ref }}")"
+          if [ "${live_head}" != "${{ needs.agent-init.outputs.head_sha }}" ]; then
+            echo "::error::PR branch changed while awaiting agent-generate approval. A newer run handles the updated commit."
+            exit 1
+          fi
+          if [ "${live_main}" != "${{ needs.agent-init.outputs.main_sha }}" ]; then
+            echo "::error::Target branch '${{ github.base_ref }}' advanced (${live_main}). Update the PR branch with main first."
+            exit 1
+          fi
+
+      - name: Run agent generator (MVP shell stub)
+        id: gen
+        env:
+          PR_TEXT: "${{ github.event.pull_request.title }}\n${{ github.event.pull_request.body }}"
+        run: |
+          python3 tools/ai_agent/stub_agent.py \
+            --repo-root . \
+            --pr-number "${{ github.event.pull_request.number }}" \
+            --pr-stream "${{ needs.agent-init.outputs.pr_stream }}" \
+            --source-head-sha "${{ needs.agent-init.outputs.head_sha }}" \
+            --base-main-sha "${{ needs.agent-init.outputs.main_sha }}" \
+            --pr-text "${PR_TEXT}" \
+            --output-dir /tmp/agent_out
+
+      - name: Enforce static-test path allowlist on generated patch (Checkpoint 1)
+        run: |
+          python3 tools/ai_agent/verify_guard.py validate-patch \
+            --patch /tmp/agent_out/changes.patch
+
+      - name: Upload verified proposal artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-proposal-${{ github.run_id }}
+          path: /tmp/agent_out/
+          retention-days: 5
+
+      - name: Update sticky PR comment with diff preview
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- static-agent-sticky-comment -->';
+            const body = fs.readFileSync('/tmp/agent_out/preview_comment.md', 'utf8');
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find(c => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+  apply-checks:
+    name: Approve & Commit Static Checks (Button 2)
+    needs: [agent-init, generate-checks]
+    if: >-
+      needs.agent-init.outputs.needs_generation == 'true' &&
+      needs.generate-checks.outputs.has_changes == 'true'
+    runs-on: ubuntu-24.04
+    environment: agent-apply
+    permissions:
+      contents: read
+      pull-requests: write
+
+    steps:
+      - name: Checkout live PR branch with AGENT_PUSH_TOKEN
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          token: ${{ secrets.AGENT_PUSH_TOKEN }}
+          fetch-depth: 0
+
+      - name: Fetch latest target branch
+        run: git fetch origin "${{ github.base_ref }}"
+
+      - name: Download verified proposal artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: agent-proposal-${{ github.run_id }}
+          path: /tmp/agent_out
+
+      - name: Enforce SHA freshness and static-test path allowlist (Checkpoint 2)
+        run: |
+          python3 tools/ai_agent/verify_guard.py validate-apply \
+            --metadata /tmp/agent_out/metadata.json \
+            --patch /tmp/agent_out/changes.patch \
+            --base-ref "origin/${{ github.base_ref }}"
+
+      - name: Apply patch, commit with provenance trailers, and push to PR branch
+        run: |
+          git apply /tmp/agent_out/changes.patch
+          git config user.name "Static Agent Bot"
+          git config user.email "static-agent@users.noreply.github.com"
+          git add -A
+          git commit \
+            -m "chore(agent): apply approved static verification updates" \
+            -m "Agent-Source-Head-SHA: ${{ needs.agent-init.outputs.head_sha }}" \
+            -m "Agent-Base-Main-SHA: ${{ needs.agent-init.outputs.main_sha }}"
+          git push origin "HEAD:${{ github.event.pull_request.head.ref }}"
+
+  agent-gate:
+    name: Agent Static Verification Gate
+    needs: [agent-init, generate-checks, apply-checks]
+    if: always()
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Verify agent gate completion state
+        env:
+          INIT_RESULT: ${{ needs.agent-init.result }}
+          ALREADY_FRESH: ${{ needs.agent-init.outputs.already_applied_and_fresh }}
+          GEN_RESULT: ${{ needs.generate-checks.result }}
+          HAS_CHANGES: ${{ needs.generate-checks.outputs.has_changes }}
+          APPLY_RESULT: ${{ needs.apply-checks.result }}
+        run: |
+          echo "init=${INIT_RESULT} fresh=${ALREADY_FRESH} gen=${GEN_RESULT} changes=${HAS_CHANGES} apply=${APPLY_RESULT}"
+          if [ "${INIT_RESULT}" != "success" ]; then
+            echo "::error::Agent initialization failed or external fork PR rejected."
+            exit 1
+          fi
+          if [ "${ALREADY_FRESH}" = "true" ]; then
+            echo "Agent static-test commit is applied and up-to-date with target branch."
+            exit 0
+          fi
+          if [ "${GEN_RESULT}" = "success" ] && [ "${HAS_CHANGES}" = "false" ]; then
+            echo "Agent verified that no static test updates are needed for this PR."
+            exit 0
+          fi
+          if [ "${GEN_RESULT}" = "success" ] && [ "${HAS_CHANGES}" = "true" ] && [ "${APPLY_RESULT}" = "success" ]; then
+            echo "Approved static checks pushed to PR branch; awaiting CI run on updated commit."
+            exit 0
+          fi
+          echo "::error::Static verification agent gate has not completed approval."
+          exit 1
