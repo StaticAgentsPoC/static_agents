@@ -15,5 +15,6 @@ select
     cast(sd.product_id as bigint) as product_id,
     cast(sd.quantity as integer) as quantity,
     cast(sd.unit_price as decimal(12, 2)) as unit_price,
-    cast(sd.discount_amount as decimal(12, 2)) as discount_amount
+    cast(sd.discount_amount as decimal(12, 2)) as discount_amount,
+    cast(sd.quantity * sd.unit_price as decimal(12, 2)) as gross_line_amount
 from source_data as sd
