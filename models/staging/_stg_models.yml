@@ -224,6 +224,14 @@ models:
               arguments:
                 min_value: 0
                 inclusive: true
+      - name: gross_line_amount
+        description: Gross line amount before discounts.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
 
   - name: stg_07_shop__orders
     description: Standardized 1:1 view of order headers and status timestamps.
