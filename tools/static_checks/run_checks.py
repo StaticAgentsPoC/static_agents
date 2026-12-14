@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Static architectural & data-quality rule validator (Sections 3.2.1 & 3.3.2).
+"""Static rule validator for dbt manifest, SQL models, and YAML metadata.
 
 Validates `target/manifest.json`, SQL sources, and YAML metadata against
 `rules_config.yml` without connecting to or querying a database.

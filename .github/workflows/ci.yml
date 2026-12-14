@@ -63,6 +63,6 @@ jobs:
           docker build -t pmag-static-checks:latest tools/static_checks
           docker run --rm -v "${GITHUB_WORKSPACE}:/workspace:ro" pmag-static-checks:latest /workspace
 
-      - name: Run unit tests for custom static validator and agent guards
+      - name: Run unit tests for custom static validator and agent modules
         run: |
-          pytest tools/static_checks/test_run_checks.py tools/ai_agent/test_verify_guard.py
+          pytest tools/static_checks/test_run_checks.py tools/ai_agent/

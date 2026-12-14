@@ -1,4 +1,4 @@
-"""Unit tests for tools/ai_agent/verify_guard.py and tools/ai_agent/stub_agent.py."""
+"""Unit tests for tools/ai_agent/verify_guard.py."""
 
 from __future__ import annotations
 
@@ -102,19 +102,21 @@ def test_pr_state_freshness_and_invalidation(tmp_path: Path, monkeypatch: pytest
     repo = _init_repo(tmp_path)
     main_sha = _git_run(repo, "rev-parse", "main")
 
-    # 1. Human opens feature branch -> needs_generation=true
+    # 1. Developer opens feature branch -> needs_generation=true
     _git_run(repo, "checkout", "-b", "feat/test")
     (repo / "models/staging/stg_01.sql").write_text("select 1 as order_id\n", encoding="utf-8")
     _git_run(repo, "commit", "-am", "feat: update col")
     c1_sha = _git_run(repo, "rev-parse", "HEAD")
 
     out_file = tmp_path / "gh_out_1.txt"
+    comment_1 = tmp_path / "comment_1.md"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out_file))
-    assert verify_guard.cmd_check_pr_state("main", cwd=repo) == 0
+    assert verify_guard.cmd_check_pr_state("main", cwd=repo, comment_out=comment_1) == 0
     parsed = dict(line.split("=", 1) for line in out_file.read_text().splitlines())
     assert parsed["already_applied_and_fresh"] == "false"
     assert parsed["needs_generation"] == "true"
     assert parsed["pr_stream"] == "code_change"
+    assert verify_guard.STICKY_MARKER in comment_1.read_text(encoding="utf-8")
 
     # 2. Agent commits allowed file with matching provenance trailers -> already_applied_and_fresh=true
     (repo / "tools/static_checks/rules_config.yml").write_text(
@@ -150,10 +152,10 @@ def test_pr_state_freshness_and_invalidation(tmp_path: Path, monkeypatch: pytest
     assert parsed_3["needs_generation"] == "true"
 
 
-def test_requirements_scope_allows_agent_checks_but_blocks_human_mixed_files(tmp_path: Path) -> None:
+def test_requirements_scope_allows_agent_checks_but_blocks_Developer_mixed_files(tmp_path: Path) -> None:
     repo = _init_repo(tmp_path)
 
-    # Human requirement change + agent static-check update -> PASSES
+    # Developer requirement change + agent static-check update -> PASSES
     _git_run(repo, "checkout", "-b", "req/vat-update")
     (repo / ".github/business_requirements/data_quality_standards.md").write_text(
         "# Updated VAT rules\n", encoding="utf-8"
@@ -172,66 +174,7 @@ def test_requirements_scope_allows_agent_checks_but_blocks_human_mixed_files(tmp
     )
     assert verify_guard.cmd_check_requirements_scope("main", cwd=repo) == 0
 
-    # Human tries to also edit SQL model in the same requirement PR -> FAILS
+    # Developer tries to also edit SQL model in the same requirement PR -> FAILS
     (repo / "models/staging/stg_01.sql").write_text("select 99 as id\n", encoding="utf-8")
     _git_run(repo, "commit", "-am", "feat: sneak sql change")
     assert verify_guard.cmd_check_requirements_scope("main", cwd=repo) == 1
-
-
-def test_stub_agent_modes(tmp_path: Path) -> None:
-    repo = _init_repo(tmp_path)
-    stub_script = Path(__file__).resolve().parent / "stub_agent.py"
-
-    # Default mode: touches tools/static_checks/rules_config.yml (passes allowlist)
-    out_ok = tmp_path / "out_ok"
-    subprocess.run(
-        [
-            sys.executable,
-            str(stub_script),
-            "--repo-root",
-            str(repo),
-            "--pr-number",
-            "7",
-            "--pr-stream",
-            "code_change",
-            "--source-head-sha",
-            "1111111122222222",
-            "--base-main-sha",
-            "3333333344444444",
-            "--output-dir",
-            str(out_ok),
-        ],
-        check=True,
-    )
-    meta_ok = json.loads((out_ok / "metadata.json").read_text(encoding="utf-8"))
-    assert meta_ok["has_changes"] is True
-    assert verify_guard.cmd_validate_patch(out_ok / "changes.patch") == 0
-
-    # Forbidden test mode: touches models/staging/stg_07_shop__orders.sql -> rejected by guard
-    (repo / "models/staging/stg_07_shop__orders.sql").write_text("select 1\n", encoding="utf-8")
-    _git_run(repo, "add", "-A")
-    _git_run(repo, "commit", "-m", "add stg_07")
-
-    out_bad = tmp_path / "out_bad"
-    subprocess.run(
-        [
-            sys.executable,
-            str(stub_script),
-            "--repo-root",
-            str(repo),
-            "--pr-number",
-            "8",
-            "--pr-stream",
-            "code_change",
-            "--source-head-sha",
-            "1111111122222222",
-            "--base-main-sha",
-            "3333333344444444",
-            "--pr-text",
-            "Test [agent:test-forbidden]",
-            "--output-dir",
-            str(out_bad),
-        ],
-        check=True,
-    )
-    assert verify_guard.cmd_validate_patch(out_bad / "changes.patch") == 1
