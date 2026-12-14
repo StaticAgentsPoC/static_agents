@@ -26,17 +26,8 @@ jobs:
 
       - name: Verify that requirement changes are isolated from code changes
         run: |
-          changed="$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")"
-          echo "Changed files:"
-          echo "${changed}"
-          req="$(echo "${changed}" | grep -E '^\.github/business_requirements/' || true)"
-          other="$(echo "${changed}" | grep -v -E '^\.github/business_requirements/' | grep -v '^$' || true)"
-          if [ -n "${req}" ] && [ -n "${other}" ]; then
-            echo "::error::A requirement PR may modify only .github/business_requirements/. Mixed files detected:"
-            echo "${other}"
-            exit 1
-          fi
-          echo "Scope check passed."
+          python3 tools/ai_agent/verify_guard.py check-requirements-scope \
+            --base-ref "origin/${{ github.base_ref }}"
 
   static-verify:
     name: Static Verification (dbt parse + SQLFluff + Custom Checks)
@@ -72,6 +63,6 @@ jobs:
           docker build -t pmag-static-checks:latest tools/static_checks
           docker run --rm -v "${GITHUB_WORKSPACE}:/workspace:ro" pmag-static-checks:latest /workspace
 
-      - name: Run unit tests for custom static validator
+      - name: Run unit tests for custom static validator and agent modules
         run: |
-          pytest tools/static_checks/test_run_checks.py
+          pytest tools/static_checks/test_run_checks.py tools/ai_agent/
