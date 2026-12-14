@@ -140,6 +140,12 @@ def test_llm_client_tool_loop_executes_tools_and_formats_schema() -> None:
     assert len(client.stats.tool_calls) == 1
     assert client.stats.tool_calls[0].name == "read_repo_file"
     assert client.stats.total_requests == 3
+    for recorded_call in sdk.models.calls:
+        c = recorded_call["contents"]
+        if isinstance(c, list):
+            for msg in c:
+                if isinstance(msg, dict) and "role" in msg:
+                    assert msg["role"] in {"user", "model"}
 
 
 def test_progressive_skill_discovery_and_readonly_tools(tmp_path: Path) -> None:
