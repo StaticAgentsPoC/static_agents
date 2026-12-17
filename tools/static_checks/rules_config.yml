@@ -43,7 +43,7 @@ enum_domains:
   order_status: ["completed", "shipped", "paid", "placed", "cancelled", "returned"]
   country_code: ["pl", "de", "cz", "sk"]
   current_country_code: ["pl", "de", "cz", "sk"]
-  carrier_code: ["inpost", "dpd", "dhl", "orlen_paczka"]
+  carrier_code: ["inpost", "dpd", "dhl", "orlen_paczka", "pocztex"]
   payment_method: ["blik", "card", "transfer", "apple_pay"]
   primary_payment_method: ["blik", "card", "transfer", "apple_pay"]
   payment_status: ["succeeded", "failed", "pending"]

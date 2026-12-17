@@ -324,7 +324,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['inpost', 'dpd', 'dhl', 'orlen_paczka']
+                values: ['inpost', 'dpd', 'dhl', 'orlen_paczka', 'pocztex']
       - name: shipping_cost
         description: Gross shipping fee charged on this parcel.
         data_tests:
