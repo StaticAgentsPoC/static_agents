@@ -19,7 +19,7 @@ Declarative and domain data-quality rules enforced across `staging`, `snapshots`
 - **`DQ-VAL-01` — Enumerated domains (`accepted_values`):**
   - **`SLS-01` (`order_status`):** `['completed', 'shipped', 'paid', 'placed', 'cancelled', 'returned']`
   - **`SLS-02` (`country_code` / `current_country_code`):** `['pl', 'de', 'cz', 'sk']`
-  - **`SLS-03` (`carrier_code`):** `['inpost', 'dpd', 'dhl', 'orlen_paczka']`
+  - **`SLS-03` (`carrier_code`):** `['inpost', 'dpd', 'dhl', 'orlen_paczka', 'pocztex']`
   - **`FIN-01` (`payment_method` / `primary_payment_method`):** `['blik', 'card', 'transfer', 'apple_pay']`
   - **`FIN-02` (`payment_status`):** `['succeeded', 'failed', 'pending']`
   - **`FIN-03` (`refund_reason`):** `['withdrawal', 'damaged', 'wrong_size', 'defective']`
