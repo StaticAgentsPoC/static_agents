@@ -202,6 +202,7 @@ class GeminiLLMClient:
             tool_cfg["system_instruction"] = system_instruction
 
         last_text = ""
+        tool_transcript: list[str] = []
         for _ in range(max_tool_rounds):
             response = self._call_with_retry(contents=contents, gen_config=tool_cfg)
             fn_calls = getattr(response, "function_calls", None) or []
@@ -234,20 +235,26 @@ class GeminiLLMClient:
                 self.stats.tool_calls.append(
                     ToolCallRecord(name=fn_name, args=raw_args, result_preview=result_str[:200])
                 )
+                tool_transcript.append(
+                    f"### Tool `{fn_name}` ({json.dumps(raw_args, ensure_ascii=False)})\n{result_str}"
+                )
                 response_parts.append(
                     {"function_response": {"name": fn_name, "response": {"result": result_str}}}
                 )
 
-            contents.append({"role": "tool", "parts": response_parts})
+            # Gemini Developer API requires role='user' for function_response turns
+            contents.append({"role": "user", "parts": response_parts})
 
+        # Format final structured output via a clean text prompt (avoids functionCall history without tools)
+        final_parts = [prompt]
+        if tool_transcript:
+            final_parts.append("## Collected Tool Outputs\n" + "\n\n".join(tool_transcript))
         if last_text.strip():
-            contents.append({"role": "model", "parts": [{"text": last_text}]})
-        contents.append(
-            {"role": "user", "parts": [{"text": f"Emit the {response_schema.__name__} JSON object now."}]}
-        )
+            final_parts.append(f"## Draft Output\n{last_text.strip()}")
+        final_parts.append(f"Emit the validated {response_schema.__name__} JSON object now.")
 
-        final_resp = self._call_with_retry(
-            contents=contents,
-            gen_config=self._json_config(response_schema, system_instruction),
+        return self.generate_structured(
+            "\n\n".join(final_parts),
+            response_schema,
+            system_instruction=system_instruction,
         )
-        return self._parse_response(final_resp, response_schema)
