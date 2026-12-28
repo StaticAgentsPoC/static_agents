@@ -8,7 +8,7 @@ Declarative and domain data-quality rules enforced across `staging`, `snapshots`
 - **`DQ-CMP-01` — Mandatory non-nulls:** Every primary key, foreign key, categorical attribute, metric, boolean flag, and audit timestamp in `staging`, `snapshots`, `intermediate`, and `core` must declare `not_null`, except lifecycle-nullable columns: `pesel`, `b2b_nip`, `shipped_at`, `delivered_at`, `first_shipped_at`, `last_delivered_at`, `first_succeeded_at`, `first_order_at`, `last_order_at`, `dbt_valid_to`.
 
 ## 2. Uniqueness (DAMA-DMBOK — Entity Integrity)
-- **`DQ-UNQ-01` — Primary key uniqueness:** The 1st column (single-column primary key) of every model in `staging`, `snapshots`, `intermediate`, and `core` must declare both `unique` and `not_null`.
+- **`DQ-UNQ-01` — Primary key uniqueness:** The 1st column (PK) of every model in `staging`, `snapshots`, `intermediate`, and `core` must declare both `unique` and `not_null`.
 - **`SLS-07` — Natural business keys:** `stg_04_shop__categories.category_name`, `stg_05_shop__customers.email`, `dim_pii_customers.email`, `stg_08_shop__products.sku`, and `dim_products.sku` must declare `unique` and `not_null`.
 
 ## 3. Consistency (ISO/IEC 25012 — Referential & Temporal Integrity)
