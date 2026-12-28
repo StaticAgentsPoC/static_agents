@@ -10,7 +10,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import verify_guard  # noqa: E402
+import verify_guard
 
 
 @pytest.mark.parametrize(

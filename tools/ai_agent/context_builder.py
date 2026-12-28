@@ -373,7 +373,7 @@ def fetch_github_pr_metadata(
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=15) as resp:
                 items = json.loads(resp.read().decode("utf-8"))
             if isinstance(items, list):
                 for item in items:

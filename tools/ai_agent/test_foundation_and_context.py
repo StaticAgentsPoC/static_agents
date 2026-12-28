@@ -12,10 +12,10 @@ from typing import Any, get_args
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import context_builder  # noqa: E402
-import llm_client  # noqa: E402
-import repo_tools  # noqa: E402
-import schemas  # noqa: E402
+import context_builder
+import llm_client
+import repo_tools
+import schemas
 
 
 @dataclass(frozen=True)

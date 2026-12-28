@@ -2,7 +2,7 @@ version: 2
 
 seeds:
   - name: raw_pay__refunds
-    description: Raw payment gateway item-level refund records (amounts in integer cents).
+    description: Raw payment gateway item level refund records (amounts in integer cents).
   - name: raw_pay__transactions
     description: Raw payment gateway authorization and capture attempts (amounts in integer cents).
   - name: raw_shop__addresses

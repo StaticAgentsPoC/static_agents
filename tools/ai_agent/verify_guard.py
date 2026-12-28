@@ -102,18 +102,18 @@ def _format_init_comment(pr_stream: str, head_sha: str, main_sha: str, already_f
     if already_fresh:
         return (
             f"{STICKY_MARKER}\n"
-            "### ✅ Static Verification Agent — Updates Applied & Synced\n"
+            "### Static Verification Agent: Updates Applied & Synced\n"
             f"- **Stream:** `{pr_stream}`\n"
             f"- **Verified PR head / `main`:** `{short_head}` / `{short_main}`\n"
             "- **Next step:** Wait for `CI Static Analysis` to finish before final PR review & merge.\n"
         )
     return (
         f"{STICKY_MARKER}\n"
-        "### ⏳ Static Verification Agent — Pending QA Sign-Off\n"
+        "### Static Verification Agent: Pending QA Sign-Off\n"
         f"- **Detected stream:** `{pr_stream}`\n"
         f"- **Current PR head / `main`:** `{short_head}` / `{short_main}`\n"
         "- **Next step:** Complete Technical / Business QA review first, then click "
-        "**Review deployments → Approve** on **`agent-generate`** below to generate static test updates.\n"
+        "**Review deployments -> Approve** on **`agent-generate`** below to generate static test updates.\n"
     )
 
 
@@ -308,7 +308,7 @@ def cmd_upsert_comment(
     }
     list_url = f"https://api.github.com/repos/{repo_slug}/issues/{pr_number}/comments?per_page=100"
     req = urllib.request.Request(list_url, headers=headers)
-    with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310
+    with urllib.request.urlopen(req, timeout=15) as resp:
         comments = json.loads(resp.read().decode("utf-8"))
 
     existing_id = next(
@@ -324,7 +324,7 @@ def cmd_upsert_comment(
         method = "POST"
 
     write_req = urllib.request.Request(target_url, data=payload, headers=headers, method=method)
-    with urllib.request.urlopen(write_req, timeout=15):  # noqa: S310
+    with urllib.request.urlopen(write_req, timeout=15):
         pass
     return 0
 
