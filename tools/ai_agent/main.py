@@ -136,6 +136,8 @@ def run_pipeline(
             "source_head_sha": source_head_sha,
             "base_main_sha": base_main_sha,
             "has_changes": False,
+            "verification_passed": True,
+            "failed_stage": None,
             "touched_files": [],
             "impacted_rule_ids": classification.impacted_rule_ids,
             "selected_skills": [],
@@ -172,6 +174,8 @@ def run_pipeline(
                 "source_head_sha": source_head_sha,
                 "base_main_sha": base_main_sha,
                 "has_changes": True,
+                "verification_passed": True,
+                "failed_stage": None,
                 "touched_files": outcome.touched_files,
                 "impacted_rule_ids": classification.impacted_rule_ids,
                 "selected_skills": classification.selected_skills,
@@ -203,6 +207,22 @@ def run_pipeline(
         )
 
     assert last_outcome is not None
+    patch_path.write_text("", encoding="utf-8")
+    metadata = {
+        "pr_number": pr_number,
+        "pr_stream": classification.pr_stream,
+        "source_head_sha": source_head_sha,
+        "base_main_sha": base_main_sha,
+        "has_changes": False,
+        "verification_passed": False,
+        "failed_stage": last_outcome.stage,
+        "touched_files": last_outcome.touched_files,
+        "impacted_rule_ids": classification.impacted_rule_ids,
+        "selected_skills": classification.selected_skills,
+        "attempts_used": max_attempts,
+        "llm_stats": _stats_dict(client),
+    }
+    meta_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     comment_path.write_text(
         _format_failure_comment(
             classification,
@@ -213,6 +233,7 @@ def run_pipeline(
         ),
         encoding="utf-8",
     )
+    _write_github_output("has_changes", "false")
     print(
         f"::error::Agent verification failed after {max_attempts} attempt(s) at '{last_outcome.stage}'.",
         file=sys.stderr,

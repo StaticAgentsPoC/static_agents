@@ -134,10 +134,12 @@ jobs:
             --patch /tmp/agent_out/changes.patch
 
       - name: Upload proposal artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: agent-proposal-${{ github.run_id }}
           path: /tmp/agent_out/
+          if-no-files-found: ignore
           retention-days: 5
 
   apply-checks:

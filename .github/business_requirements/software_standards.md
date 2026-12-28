@@ -1,12 +1,12 @@
 # Software Engineering Standards (IEEE SWEBOK / ISO/IEC TR 19759 & ISO/IEC 25010)
 
-Architectural, coding, and documentation standards supporting **ISO/IEC 25010** *Maintainability* (*Modularity*, *Analyzability*, *Modifiability*). Rules marked **`[Cross-Cutting]`** simultaneously enforce an **ISO/IEC 25012** data-quality property.
+Repository-wide architectural, coding, and documentation standards supporting **ISO/IEC 25010** *Maintainability* (*Modularity*, *Analyzability*, *Modifiability*). Rules marked **`[Cross-Cutting]`** simultaneously enforce an **ISO/IEC 25012** data-quality property.
 
 > **Prefix Legend:** `SW-ARC` (*Software — Architecture & Design*) · `SW-COD` (*Software — Coding & Construction*) · `SW-DOC` (*Software — Documentation & Metadata*).
 
 ## 1. Architectural & Design Standards (SWEBOK — Software Design)
 - **`SW-ARC-01` — Strict DAG layer flow:**
-  - `staging` (`view`, `schema: staging`): `1:1` over `raw_*` seeds; **sole** layer allowed to `ref('raw_*')`; `JOIN` and `GROUP BY` are forbidden.
+  - `staging` (`view`, `schema: staging`): strict `1:1` over `raw_*` seeds; **sole** layer allowed to `ref('raw_*')`; `JOIN` and `GROUP BY` are forbidden.
   - `snapshots` (`snapshot`, `schema: snapshots`): SCD Type 2 (`strategy='timestamp'`, `unique_key`, `updated_at='updated_at'`), referencing `staging` only.
   - `intermediate` (`view`, `schema: intermediate`): joins/aggregations over `staging`, `snapshots`, or lower-wave `intermediate` (`wave > max(upstream_wave)`); cannot reference `raw_*`, `core`, or `marts`.
   - `core` (`incremental`, `schema: core`): physical storage tables referencing `staging`, `snapshots`, or `intermediate` (or `core` rollups); cannot reference `raw_*` or `marts`.
