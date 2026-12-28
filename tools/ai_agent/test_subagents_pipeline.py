@@ -12,12 +12,12 @@ from typing import Any
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agents import VerifierAgent  # noqa: E402
-import context_builder  # noqa: E402
-import llm_client  # noqa: E402
-import main as agent_main  # noqa: E402
-import schemas  # noqa: E402
-import verify_guard  # noqa: E402
+from agents import VerifierAgent
+import context_builder
+import llm_client
+import main as agent_main
+import schemas
+import verify_guard
 
 
 @dataclass(frozen=True)

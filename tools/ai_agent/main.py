@@ -12,11 +12,11 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from agents import ClassifierAgent, RetryFeedback, RuleGeneratorAgent, VerificationOutcome, VerifierAgent  # noqa: E402
-from context_builder import build_agent_context  # noqa: E402
-from llm_client import GeminiLLMClient, LLMConfig  # noqa: E402
-from schemas import ClassificationResult, FilePatchSet  # noqa: E402
-from verify_guard import STICKY_MARKER  # noqa: E402
+from agents import ClassifierAgent, RetryFeedback, RuleGeneratorAgent, VerificationOutcome, VerifierAgent
+from context_builder import build_agent_context
+from llm_client import GeminiLLMClient, LLMConfig
+from schemas import ClassificationResult, FilePatchSet
+from verify_guard import STICKY_MARKER
 
 
 def _write_github_output(key: str, val: str) -> None:
@@ -45,7 +45,7 @@ def _format_noop_comment(
     rules = ", ".join(f"`{r}`" for r in classification.impacted_rule_ids) or "none"
     return (
         f"{STICKY_MARKER}\n"
-        "### ✅ Static Verification Agent — No Test Updates Required\n"
+        "### Static Verification Agent: No Test Updates Required\n"
         f"- **Stream:** `{classification.pr_stream}`\n"
         f"- **Verified PR head / `main`:** `{short_head}` / `{short_main}`\n"
         f"- **Evaluated rules:** {rules}\n"
@@ -64,13 +64,13 @@ def _format_proposal_comment(
     files = ", ".join(f"`{p}`" for p in outcome.touched_files)
     return (
         f"{STICKY_MARKER}\n"
-        "### 🔍 Static Verification Agent — Proposed Test/Rule Updates (Awaiting Approval)\n"
+        "### Static Verification Agent: Proposed Test/Rule Updates (Awaiting Approval)\n"
         f"- **Stream:** `{classification.pr_stream}`\n"
         f"- **Bound to PR head / `main`:** `{short_head}` / `{short_main}`\n"
         f"- **Impacted rules:** {rules}\n"
         f"- **Touched files:** {files}\n\n"
         f"#### Summary of Changes\n{patch_set.summary_markdown.strip()}\n\n"
-        "Review the diff below, then click **Review deployments → Approve** on **`agent-apply`** "
+        "Review the diff below, then click **Review deployments -> Approve** on **`agent-apply`** "
         "to commit these updates onto the PR branch:\n\n"
         f"```diff\n{outcome.unified_diff.strip()}\n```\n"
     )
@@ -85,7 +85,7 @@ def _format_failure_comment(
 ) -> str:
     return (
         f"{STICKY_MARKER}\n"
-        "### ❌ Static Verification Agent — Verification Failed\n"
+        "### Static Verification Agent: Verification Failed\n"
         f"- **Stream:** `{classification.pr_stream}`\n"
         f"- **PR head / `main`:** `{short_head}` / `{short_main}`\n"
         f"- **Failed stage (after {max_attempts} attempt(s)):** `{last_outcome.stage}`\n"

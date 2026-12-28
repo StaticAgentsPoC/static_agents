@@ -17,15 +17,12 @@ BINARY_SUFFIXES = {".duckdb", ".pyc", ".png", ".pdf"}
 
 @dataclass(frozen=True)
 class SkillHeader:
-    """Frontmatter summary loaded into the Classifier."""
-
     skill_id: str
     description: str
     allowed_paths: list[str]
 
 
 def _split_frontmatter(raw_markdown: str) -> tuple[dict[str, Any], str]:
-    """Split optional YAML frontmatter (`--- ... ---`) from a SKILL.md file."""
     text = raw_markdown.lstrip()
     if not text.startswith("---\n"):
         return {}, raw_markdown

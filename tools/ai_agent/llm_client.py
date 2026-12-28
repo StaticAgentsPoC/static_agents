@@ -44,8 +44,6 @@ class LLMConfig:
 
 @dataclass
 class ToolCallRecord:
-    """Log entry for a single read-only tool call."""
-
     name: str
     args: dict[str, Any]
     result_preview: str
@@ -53,8 +51,6 @@ class ToolCallRecord:
 
 @dataclass
 class LLMCallStats:
-    """API request and token counters."""
-
     total_requests: int = 0
     retry_attempts: int = 0
     prompt_tokens: int = 0
@@ -63,14 +59,12 @@ class LLMCallStats:
 
 
 def _strip_json_fences(raw_text: str) -> str:
-    """Remove optional ```json ... ``` fences around a JSON string."""
     stripped = raw_text.strip()
     fenced = re.match(r"^```(?:json)?\s*\n(.*?)\n```\s*$", stripped, flags=re.DOTALL)
     return fenced.group(1).strip() if fenced else stripped
 
 
 def _is_retryable_error(exc: Exception) -> bool:
-    """Return True for HTTP 429 rate-limit or 503 availability errors."""
     msg = f"{type(exc).__name__}: {exc}".lower()
     markers = ("429", "resource_exhausted", "rate limit", "quota", "503", "unavailable", "overloaded")
     return any(marker in msg for marker in markers)
@@ -117,7 +111,7 @@ class GeminiLLMClient:
                 )
                 self._record_usage(response)
                 return response
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 if attempt >= self.config.max_retries or not _is_retryable_error(exc):
                     raise LLMClientError(f"Gemini request failed on '{model}': {exc}") from exc
                 self.stats.retry_attempts += 1
@@ -229,7 +223,7 @@ class GeminiLLMClient:
                 else:
                     try:
                         result_str = str(tool_fn(**raw_args))
-                    except Exception as exc:  # noqa: BLE001
+                    except Exception as exc:
                         result_str = f"Error executing '{fn_name}': {exc}"
 
                 self.stats.tool_calls.append(
