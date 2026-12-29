@@ -29,8 +29,8 @@ class LLMConfig:
     api_key: str = ""
     model: str = DEFAULT_MODEL
     temperature: float = 0.0
-    max_retries: int = 4
-    base_retry_delay_seconds: float = 2.0
+    max_retries: int = 6
+    base_retry_delay_seconds: float = 15.0
 
     @classmethod
     def from_env(cls) -> LLMConfig:
@@ -127,9 +127,9 @@ class GeminiLLMClient:
                 if attempt >= self.config.max_retries or not _is_retryable_error(exc):
                     raise LLMClientError(f"Gemini request failed on '{model}': {exc}") from exc
                 self.stats.retry_attempts += 1
-                backoff = self.config.base_retry_delay_seconds * (2**attempt) + random.uniform(0.0, 0.4)
+                backoff = min(65.0, self.config.base_retry_delay_seconds * (2**attempt)) + random.uniform(0.0, 0.4)
                 hinted = _extract_retry_delay(exc)
-                delay = max(backoff, hinted + 2.0) if hinted is not None else backoff
+                delay = max(backoff, hinted + 3.0) if hinted is not None else backoff
                 self._sleep(delay)
         raise LLMClientError("Gemini request exhausted retries.")
 
