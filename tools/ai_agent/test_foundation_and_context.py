@@ -102,6 +102,26 @@ def test_llm_client_retries_on_429_and_parses_structured_output() -> None:
     assert client.stats.prompt_tokens == 120
 
 
+def test_llm_client_honors_server_retry_delay_on_429() -> None:
+    expected = schemas.CriticVerdict(approved=True, violations=[], feedback="")
+    sdk = _ScriptedSDK(
+        [
+            RuntimeError(
+                "429 RESOURCE_EXHAUSTED. Please retry in 46.045s. {'retryDelay': '46s'}"
+            ),
+            _FakeResponse(parsed=expected),
+        ]
+    )
+    slept: list[float] = []
+    cfg = llm_client.LLMConfig(api_key="test-key", base_retry_delay_seconds=2.0)
+    client = llm_client.GeminiLLMClient(cfg, sdk_client=sdk, sleep_fn=slept.append)
+
+    verdict = client.generate_structured("Review patch", schemas.CriticVerdict)
+    assert verdict.approved is True
+    assert len(slept) == 1
+    assert slept[0] >= 48.0
+
+
 def test_llm_client_tool_loop_executes_tools_and_formats_schema() -> None:
     patch = schemas.FilePatchSet(
         edits=[
