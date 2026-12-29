@@ -70,6 +70,18 @@ def _is_retryable_error(exc: Exception) -> bool:
     return any(marker in msg for marker in markers)
 
 
+def _extract_retry_delay(exc: Exception) -> float | None:
+    text = str(exc)
+    for pattern in (
+        r"retry in\s+([0-9]+(?:\.[0-9]+)?)s",
+        r"['\"]retryDelay['\"]\s*:\s*['\"]([0-9]+(?:\.[0-9]+)?)s['\"]",
+    ):
+        match = re.search(pattern, text, flags=re.IGNORECASE)
+        if match:
+            return min(float(match.group(1)), 120.0)
+    return None
+
+
 class GeminiLLMClient:
     """Wrapper around google-genai supporting Pydantic outputs and bounded tool loops."""
 
@@ -115,7 +127,9 @@ class GeminiLLMClient:
                 if attempt >= self.config.max_retries or not _is_retryable_error(exc):
                     raise LLMClientError(f"Gemini request failed on '{model}': {exc}") from exc
                 self.stats.retry_attempts += 1
-                delay = self.config.base_retry_delay_seconds * (2**attempt) + random.uniform(0.0, 0.4)
+                backoff = self.config.base_retry_delay_seconds * (2**attempt) + random.uniform(0.0, 0.4)
+                hinted = _extract_retry_delay(exc)
+                delay = max(backoff, hinted + 2.0) if hinted is not None else backoff
                 self._sleep(delay)
         raise LLMClientError("Gemini request exhausted retries.")
 
