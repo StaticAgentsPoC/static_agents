@@ -187,6 +187,9 @@ models:
               arguments:
                 min_value: 0
                 inclusive: true
+      - name: has_delivered_shipment
+        description: True if at least one parcel has been delivered.
+        data_tests: [not_null]
       - name: first_shipped_at
         description: Earliest parcel dispatch timestamp (null if unshipped).
       - name: last_delivered_at

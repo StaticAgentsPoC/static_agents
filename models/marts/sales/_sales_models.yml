@@ -51,6 +51,28 @@ models:
       - name: updated_at
         description: Latest upstream update timestamp.
 
+  - name: v_fct_order_fulfillment
+    description: Exposed PII-free sales view of order fulfillment metrics and milestones.
+    columns:
+      - name: order_id
+        description: Primary key of the order.
+      - name: customer_id
+        description: Foreign key to v_dim_customers.
+      - name: order_status
+        description: Current commercial status of the order.
+      - name: shipments_count
+        description: Number of shipment parcels linked to the order.
+      - name: shipping_cost
+        description: Total shipping fee across parcels of the order.
+      - name: has_delivered_shipment
+        description: True if at least one parcel has been delivered.
+      - name: first_shipped_at
+        description: Earliest parcel dispatch timestamp.
+      - name: last_delivered_at
+        description: Latest parcel delivery timestamp.
+      - name: updated_at
+        description: Latest upstream update timestamp.
+
   - name: v_fct_order_items
     description: Exposed PII-free sales view of order line items linked to historical product SCD2 versions.
     columns:

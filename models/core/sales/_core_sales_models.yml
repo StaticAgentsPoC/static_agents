@@ -119,6 +119,56 @@ models:
         description: High-water-mark timestamp across product snapshot, sales, and returns.
         data_tests: [not_null]
 
+  - name: fct_order_fulfillment
+    description: Internal PII-free incremental order fulfillment fact table aggregating shipments and delivery milestones.
+    columns:
+      - name: order_id
+        description: Primary key of the order.
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Foreign key to dim_customers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_id
+      - name: order_status
+        description: Current commercial status of the order.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['completed', 'shipped', 'paid', 'placed', 'cancelled', 'returned']
+      - name: shipments_count
+        description: Number of shipment parcels linked to the order.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: shipping_cost
+        description: Total shipping fee across parcels of the order.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                inclusive: true
+      - name: has_delivered_shipment
+        description: True if at least one parcel has been delivered.
+        data_tests: [not_null]
+      - name: first_shipped_at
+        description: Earliest parcel dispatch timestamp (null if unshipped).
+      - name: last_delivered_at
+        description: Latest parcel delivery timestamp (null if undelivered).
+      - name: updated_at
+        description: High-water-mark timestamp across order and shipment updates.
+        data_tests: [not_null]
+
   - name: fct_order_items
     description: Internal PII-free incremental line-item sales fact table linked to historical product SCD2 versions.
     columns:
